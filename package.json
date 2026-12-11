@@ -1,0 +1,9 @@
+{
+  "name": "watchlist",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node test/core.test.mjs && node test/tmdb.test.mjs",
+    "dev": "node test/dev-server.mjs 8162"
+  }
+}

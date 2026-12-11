@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Watchlist</title>
+  <meta name="description" content="Films and series in one list: search TMDB, see where to watch in Portugal, track episodes and what's up next. Works offline.">
+  <meta name="theme-color" content="#f5f5fa" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f0f15" media="(prefers-color-scheme: dark)">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="preconnect" href="https://api.themoviedb.org" crossorigin>
+  <link rel="preconnect" href="https://image.tmdb.org">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Watchlist">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <script>
+    // Apply the saved theme before first paint (key prefixed: the origin is shared with other tools).
+    try { var t = localStorage.getItem('watchlist-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+  </script>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f5f5fa; --surface: #ffffff; --surface-2: #eeeef5; --border: #e3e3ee; --border-strong: #cdcddc;
+      --text: #16161f; --muted: #545466; --faint: #77778a;
+      --accent: #4338ca; --accent-btn: #4338ca; --accent-strong: #3730a3; --accent-ink: #ffffff; --accent-soft: rgba(67, 56, 202, 0.09);
+      --star: #c2840c; --track: #e5e5ef;
+      --ok: #15803d; --ok-soft: rgba(21, 128, 61, 0.1); --warn: #b45309; --warn-soft: rgba(217, 119, 6, 0.12); --danger: #b91c1c; --danger-soft: rgba(220, 38, 38, 0.09);
+      --shadow: 0 1px 2px rgba(22, 22, 31, 0.05), 0 1px 3px rgba(22, 22, 31, 0.06);
+      --shadow-lg: 0 14px 40px rgba(22, 22, 31, 0.22);
+      --radius: 16px; --seg-on: #ffffff;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --bg: #0f0f15; --surface: #18181f; --surface-2: #22222b; --border: #2e2e3a; --border-strong: #43434f;
+        --text: #eeeef4; --muted: #ababbb; --faint: #858595;
+        --seg-on: #34343f; --accent: #a5b4fc; --accent-btn: #a5b4fc; --accent-strong: #c7d2fe; --accent-ink: #1e1b4b; --accent-soft: rgba(165, 180, 252, 0.15);
+        --star: #fbbf24; --track: #2c2c37;
+        --ok: #4ade80; --ok-soft: rgba(74, 222, 128, 0.12); --warn: #fbbf24; --warn-soft: rgba(251, 191, 36, 0.13); --danger: #f87171; --danger-soft: rgba(248, 113, 113, 0.13);
+        --shadow: 0 1px 2px rgba(0, 0, 0, 0.45); --shadow-lg: 0 16px 44px rgba(0, 0, 0, 0.6);
+      }
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #0f0f15; --surface: #18181f; --surface-2: #22222b; --border: #2e2e3a; --border-strong: #43434f;
+      --text: #eeeef4; --muted: #ababbb; --faint: #858595;
+      --seg-on: #34343f; --accent: #a5b4fc; --accent-btn: #a5b4fc; --accent-strong: #c7d2fe; --accent-ink: #1e1b4b; --accent-soft: rgba(165, 180, 252, 0.15);
+      --star: #fbbf24; --track: #2c2c37;
+      --ok: #4ade80; --ok-soft: rgba(74, 222, 128, 0.12); --warn: #fbbf24; --warn-soft: rgba(251, 191, 36, 0.13); --danger: #f87171; --danger-soft: rgba(248, 113, 113, 0.13);
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.45); --shadow-lg: 0 16px 44px rgba(0, 0, 0, 0.6);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 var(--sans); min-height: 100vh; min-height: 100dvh; overflow-x: hidden; }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    a { color: var(--accent-strong); }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    [hidden] { display: none !important; }
+    body:has(dialog[open]) { overflow: hidden; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+    svg.i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .muted { color: var(--muted); }
+    .small-t { font-size: 13.5px; }
+
+    .wrap { max-width: 1040px; margin: 0 auto; padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(110px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+
+    /* Header */
+    header.top { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; min-height: 44px; }
+    .brand { display: flex; align-items: center; gap: 11px; min-width: 0; flex: 1; }
+    .brand > div { min-width: 0; }
+    .brand img { width: 36px; height: 36px; border-radius: 10px; flex: none; }
+    .brand h1 { font-size: 19px; line-height: 1.2; margin: 0; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .brand p { margin: 1px 0 0; color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .icon-btn { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; flex: none; border: 1px solid var(--border); background: var(--surface); color: var(--muted); box-shadow: var(--shadow); text-decoration: none; }
+    .icon-btn:hover { color: var(--text); border-color: var(--border-strong); }
+    .hub-link { text-decoration: none; }
+    .hub-link span { display: none; }
+    [data-tuna-sync] { display: contents; }
+    @media (max-width: 430px) { .brand img { display: none; } }
+    .btn.add-top { display: none; }
+
+    /* Buttons */
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 15px; border-radius: 12px; border: 1px solid var(--border-strong); background: var(--surface); font-weight: 600; font-size: 15px; white-space: nowrap; text-decoration: none; color: var(--text); }
+    .btn:hover { background: var(--surface-2); }
+    .btn.primary { background: var(--accent-btn); border-color: var(--accent-btn); color: var(--accent-ink); }
+    .btn.primary:hover { filter: brightness(1.08); background: var(--accent-btn); }
+    .btn.danger { color: var(--danger); }
+    .btn.danger:hover { background: var(--danger-soft); }
+    .btn.small { min-height: 38px; padding: 0 12px; font-size: 14px; border-radius: 10px; }
+    .btn.ghost { border-color: transparent; background: transparent; }
+    .btn svg.i { width: 18px; height: 18px; }
+    .btn:disabled { opacity: .55; cursor: default; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .link-btn { border: 0; background: none; padding: 0; color: var(--accent-strong); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; font-size: inherit; min-height: 32px; }
+    .fab { position: fixed; z-index: 21; right: max(18px, env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom)); height: 58px; padding: 0 22px 0 18px; border-radius: 18px; border: 0; background: var(--accent-btn); color: var(--accent-ink); display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; box-shadow: var(--shadow-lg); }
+    .fab svg.i { width: 22px; height: 22px; stroke-width: 2.4; }
+
+    .banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 11px 14px; border-radius: 14px; background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); font-size: 14px; margin-bottom: 14px; }
+    .banner > span { flex: 1 1 200px; }
+    .banner.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+
+    /* Tabs, segmented controls, chips */
+    .seg { display: inline-flex; padding: 3px; gap: 3px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); max-width: 100%; }
+    .seg button { border: 0; background: transparent; min-height: 38px; padding: 0 12px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--muted); white-space: nowrap; flex: 1; }
+    .seg button[aria-pressed="true"], .seg button[aria-selected="true"] { background: var(--seg-on); color: var(--text); box-shadow: var(--shadow); }
+    .seg.full { display: flex; width: 100%; }
+    .seg .n { font-weight: 500; opacity: .75; margin-left: 4px; }
+    .tabs { margin-bottom: 14px; }
+    .chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 1px 4px; margin: 0 -1px; }
+    .chips::-webkit-scrollbar { display: none; }
+    .chip { flex: none; min-height: 36px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--border-strong); background: var(--surface); font-size: 14px; font-weight: 600; color: var(--muted); }
+    .chip[aria-pressed="true"] { background: var(--accent-btn); border-color: var(--accent-btn); color: var(--accent-ink); }
+    .chip .n { font-weight: 500; opacity: .8; margin-left: 3px; }
+
+    /* Fields */
+    .field { width: 100%; min-height: 46px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--border-strong); background: var(--surface); outline: none; min-width: 0; font-size: 16px; }
+    textarea.field { padding: 10px 12px; min-height: 84px; resize: vertical; line-height: 1.45; }
+    .field:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .field::placeholder { color: var(--faint); }
+    select.field { appearance: none; -webkit-appearance: none; padding-right: 34px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%2377778a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 13px center; }
+    .label { display: block; font-size: 13.5px; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
+    .fhint { color: var(--faint); font-size: 12.5px; margin-top: 5px; }
+    .msg { font-size: 13.5px; margin-top: 8px; padding: 9px 12px; border-radius: 10px; }
+    .msg.ok { background: var(--ok-soft); }
+    .msg.warn { background: var(--warn-soft); }
+    .msg.err { background: var(--danger-soft); }
+    .msg.note { background: var(--surface-2); color: var(--muted); }
+    .search { position: relative; }
+    .search > svg.i { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--faint); pointer-events: none; }
+    .search .field { padding-left: 42px; padding-right: 44px; }
+    .search .clear { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 38px; height: 38px; border: 0; background: transparent; color: var(--faint); border-radius: 10px; display: grid; place-items: center; }
+    .toolbar { display: grid; gap: 10px; margin-bottom: 12px; }
+    .toolbar .selects { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .toolbar select.field { min-height: 40px; font-size: 14px; padding-left: 10px; padding-right: 24px; background-position: right 8px center; text-overflow: ellipsis; }
+
+    /* Posters, rows */
+    .poster { flex: none; width: 52px; aspect-ratio: 2 / 3; border-radius: 6px; background: linear-gradient(160deg, color-mix(in srgb, var(--accent-btn) 55%, var(--surface-2)), color-mix(in srgb, var(--accent-btn) 85%, #000)); color: #fff; overflow: hidden; display: grid; place-items: center; box-shadow: 0 1px 3px rgba(0,0,0,.2); position: relative; }
+    .poster img { width: 100%; height: 100%; object-fit: cover; display: block; position: absolute; inset: 0; }
+    .poster .ph { font: 700 10.5px/1.15 var(--sans); padding: 4px; text-align: center; overflow: hidden; max-height: 100%; overflow-wrap: anywhere; }
+    .poster.lg { width: 108px; border-radius: 9px; }
+    .poster.lg .ph { font-size: 14px; }
+    .section-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 18px 0 8px; }
+    .section-h:first-child { margin-top: 2px; }
+    .section-h h2 { font-size: 15px; margin: 0; letter-spacing: .01em; }
+    .section-h .muted { font-size: 13px; }
+    .rows { display: grid; gap: 8px; }
+    .row { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; border: 1px solid var(--border); background: var(--surface); border-radius: 14px; padding: 9px 12px 9px 9px; box-shadow: var(--shadow); min-height: 64px; color: inherit; }
+    .row:hover { border-color: var(--border-strong); }
+    .row .meta { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
+    .row .t { font-weight: 650; font-size: 15.5px; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    .row .s { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12.5px; color: var(--faint); }
+    .row .bar { margin-top: 3px; }
+    .badge { display: inline-flex; align-items: center; min-height: 20px; padding: 0 7px; border-radius: 99px; background: var(--surface-2); color: var(--muted); font-size: 11.5px; font-weight: 650; white-space: nowrap; }
+    .badge.watching { background: var(--accent-soft); color: var(--accent-strong); }
+    .badge.watched { background: var(--ok-soft); color: var(--ok); }
+    .badge.dropped { background: var(--warn-soft); color: var(--warn); }
+    .rate-mini { color: var(--star); font-weight: 650; }
+    .bar { height: 6px; border-radius: 99px; background: var(--track); overflow: hidden; position: relative; }
+    .bar > i { position: absolute; inset: 0 auto 0 0; background: var(--accent-btn); border-radius: 99px; }
+    .bar.done > i { background: var(--ok); }
+    .logos { display: inline-flex; gap: 3px; vertical-align: middle; }
+    .logos img { width: 18px; height: 18px; border-radius: 4px; display: block; }
+
+    /* Up next */
+    .next { display: grid; gap: 10px; }
+    .next .card { display: flex; gap: 12px; padding: 11px; align-items: center; }
+    .next .meta { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 4px; }
+    .next .t { font-weight: 650; line-height: 1.25; border: 0; background: none; padding: 0; text-align: left; font-size: 15.5px; color: inherit; }
+    .next .t:hover { text-decoration: underline; }
+    .next .ep { font-size: 14px; }
+    .next .ep b { font-variant-numeric: tabular-nums; }
+    .next .p { font-size: 12.5px; color: var(--muted); }
+    .tick { flex: none; width: 48px; height: 48px; border-radius: 14px; border: 1px solid var(--border-strong); background: var(--surface); display: grid; place-items: center; color: var(--accent-strong); }
+    .tick:hover { background: var(--accent-soft); border-color: var(--accent); }
+    .tick svg.i { width: 24px; height: 24px; stroke-width: 2.4; }
+    .cal { display: grid; gap: 6px; }
+    .cal .row { min-height: 56px; padding-top: 7px; padding-bottom: 7px; }
+    .cal .poster { width: 40px; }
+    .date { flex: none; width: 50px; text-align: center; border-radius: 10px; background: var(--surface-2); padding: 5px 0 6px; line-height: 1.1; }
+    .date b { display: block; font-size: 19px; }
+    .date span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-weight: 650; }
+    .when { font-size: 12.5px; color: var(--accent-strong); font-weight: 650; }
+
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px; }
+    .empty { text-align: center; padding: 30px 18px 24px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+    .empty .art { width: 132px; height: 78px; margin: 2px auto 16px; position: relative; }
+    .empty .art i { position: absolute; bottom: 0; width: 46px; aspect-ratio: 2 / 3; border-radius: 6px; background: var(--accent-btn); box-shadow: var(--shadow); }
+    .empty .art i:nth-child(1) { left: 6px; transform: rotate(-9deg); opacity: .5; }
+    .empty .art i:nth-child(2) { left: 43px; bottom: 6px; z-index: 1; }
+    .empty .art i:nth-child(3) { left: 80px; transform: rotate(9deg); opacity: .7; }
+    .empty .art i:nth-child(2)::after { content: ""; position: absolute; left: 50%; top: 50%; transform: translate(-35%, -50%); border-left: 15px solid var(--accent-ink); border-top: 10px solid transparent; border-bottom: 10px solid transparent; }
+    .empty h2 { margin: 0 0 6px; font-size: 19px; }
+    .empty p { margin: 0 auto 16px; max-width: 400px; color: var(--muted); font-size: 14.5px; }
+    .empty .btn-row { justify-content: center; }
+    .none { text-align: center; color: var(--muted); padding: 22px 10px; font-size: 14.5px; }
+
+    /* Dialogs */
+    dialog { border: 0; padding: 0; color: var(--text); background: var(--surface); box-shadow: var(--shadow-lg); width: 100%; max-width: 100%; max-height: 100%; height: 100%; margin: 0; border-radius: 0; }
+    dialog::backdrop { background: rgba(10, 10, 20, 0.55); }
+    dialog[open] { display: flex; flex-direction: column; }
+    .dlg-head { display: flex; align-items: center; gap: 8px; padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 10px max(18px, env(safe-area-inset-left)); border-bottom: 1px solid var(--border); flex: none; }
+    .dlg-head h2 { flex: 1; font-size: 17px; margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dlg-head .icon-btn { box-shadow: none; border-color: transparent; background: transparent; }
+    .dlg-body { padding: 16px max(18px, env(safe-area-inset-right)) 22px max(18px, env(safe-area-inset-left)); overflow-y: auto; flex: 1; overscroll-behavior: contain; }
+    .dlg-foot { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px max(18px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); border-top: 1px solid var(--border); flex: none; background: var(--surface); }
+    .dlg-foot .spacer { flex: 1; }
+    dialog.small { height: fit-content; max-width: min(440px, calc(100% - 32px)); margin: auto; border-radius: 18px; }
+    dialog.small .dlg-head { padding-top: 10px; }
+    dialog.small .dlg-foot { padding-bottom: 12px; justify-content: flex-end; }
+    .sec { margin-top: 22px; }
+    .sec > h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; display: flex; align-items: baseline; gap: 8px; }
+    .sec > h3 .r { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 12.5px; }
+
+    /* Search results */
+    .result { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; border: 1px solid var(--border); background: var(--surface); border-radius: 12px; padding: 8px 8px 8px 8px; min-height: 76px; color: inherit; }
+    .result + .result { margin-top: 6px; }
+    .result .open { display: flex; gap: 12px; align-items: center; flex: 1; min-width: 0; border: 0; background: none; padding: 0; text-align: left; color: inherit; min-height: 60px; }
+    .result:hover { border-color: var(--accent); }
+    .result .poster { width: 44px; }
+    .result .meta { min-width: 0; flex: 1; font-size: 13.5px; color: var(--muted); }
+    .result .meta b { display: block; font-size: 15px; line-height: 1.25; color: var(--text); }
+    .result .add { flex: none; width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--border-strong); background: var(--surface); display: grid; place-items: center; color: var(--accent-strong); }
+    .result .add:hover { background: var(--accent-soft); }
+    .result .add[disabled] { color: var(--ok); border-color: transparent; background: transparent; cursor: default; }
+
+    /* Title detail */
+    .ti-head { display: flex; gap: 14px; align-items: flex-start; }
+    .ti-head .meta { min-width: 0; flex: 1; }
+    .ti-head h3 { font: 700 21px/1.2 var(--sans); margin: 0 0 3px; overflow-wrap: anywhere; letter-spacing: -.01em; }
+    .ti-head .o { color: var(--muted); font-size: 14px; margin-bottom: 6px; }
+    .ti-head .facts { color: var(--muted); font-size: 13.5px; display: flex; flex-wrap: wrap; gap: 3px 10px; }
+    .ti-head .genres { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 4px; }
+    .tmdb-score { display: inline-flex; align-items: center; gap: 5px; margin-top: 8px; font-size: 13.5px; }
+    .tmdb-score b { font-size: 15px; }
+    .overview { margin: 0; font-size: 15px; line-height: 1.55; }
+    .status-seg button { padding: 0 8px; font-size: 13.5px; }
+    .prov-group + .prov-group { margin-top: 10px; }
+    .prov-group h4 { margin: 0 0 6px; font-size: 13px; color: var(--muted); font-weight: 650; }
+    .prov-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+    .prov-list li { display: flex; align-items: center; gap: 7px; padding: 4px 10px 4px 4px; border-radius: 12px; background: var(--surface-2); font-size: 13.5px; font-weight: 600; min-height: 40px; }
+    .prov-list img { width: 32px; height: 32px; border-radius: 8px; display: block; }
+    .credit { font-size: 12px; color: var(--faint); margin-top: 10px; }
+    .credit a { color: inherit; }
+    .stars { display: flex; gap: 2px; flex-wrap: wrap; align-items: center; }
+    .stars button { border: 0; background: none; width: 40px; height: 44px; padding: 0; color: var(--border-strong); display: grid; place-items: center; }
+    .stars button svg { width: 30px; height: 30px; fill: currentColor; stroke: none; }
+    .stars button.on { color: var(--star); }
+    .stars.ten button { width: 34px; height: 40px; border-radius: 9px; border: 1px solid var(--border-strong); font-weight: 700; font-size: 14px; color: var(--muted); }
+    .stars.ten button.on { background: var(--star); border-color: var(--star); color: #1f1300; }
+    .stars .clear-r { width: auto !important; padding: 0 8px !important; border: 0 !important; background: none !important; font-size: 13.5px !important; color: var(--accent-strong) !important; font-weight: 600; text-decoration: underline; }
+    .prog-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; font-size: 14px; margin-bottom: 7px; }
+    .prog-head b { font-size: 17px; }
+    .bar.big { height: 10px; }
+    .next-line { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 10px 10px 14px; border-radius: 12px; background: var(--accent-soft); font-size: 14.5px; }
+    .next-line > span { flex: 1; min-width: 0; }
+    .seasons { display: grid; gap: 6px; margin-top: 12px; }
+    .season { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+    .season-h { display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 12px; min-height: 52px; }
+    .season-h .tog { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; border: 0; background: none; padding: 4px 0; text-align: left; color: inherit; }
+    .season-h .tog b { font-size: 14.5px; display: flex; gap: 8px; align-items: baseline; }
+    .season-h .tog b span { font-weight: 500; color: var(--muted); font-size: 13px; }
+    .season-h .chev { transition: transform .15s; color: var(--faint); }
+    .season.open .season-h .chev { transform: rotate(90deg); }
+    .eps { list-style: none; margin: 0; padding: 0 0 4px; border-top: 1px solid var(--border); }
+    .ep-row { display: flex; align-items: center; gap: 10px; padding: 6px 12px; min-height: 48px; }
+    .ep-row + .ep-row { border-top: 1px solid var(--border); }
+    .ep-row input { width: 22px; height: 22px; margin: 0; accent-color: var(--accent-btn); flex: none; }
+    .ep-row label { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 14px; cursor: pointer; }
+    .ep-row label span { color: var(--faint); font-size: 12.5px; }
+    .ep-row.future { opacity: .6; }
+    .ep-row .num { font-variant-numeric: tabular-nums; font-weight: 650; color: var(--muted); width: 28px; flex: none; text-align: right; font-size: 13px; }
+    .kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; font-size: 14px; margin: 0; }
+    .kv dt { color: var(--muted); }
+    .kv dd { margin: 0; overflow-wrap: anywhere; }
+    .skel { height: 14px; border-radius: 6px; background: var(--surface-2); margin: 8px 0; }
+
+    .file-btn { position: relative; overflow: hidden; }
+    .file-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
+    .toast { position: fixed; z-index: 100; left: 50%; transform: translateX(-50%); bottom: calc(92px + env(safe-area-inset-bottom)); max-width: calc(100% - 32px); width: max-content; display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; min-height: 50px; background: var(--text); color: var(--bg); border-radius: 14px; box-shadow: var(--shadow-lg); font-size: 14.5px; }
+    .toast button { border: 0; background: transparent; color: inherit; font-weight: 700; min-height: 40px; padding: 0 12px; border-radius: 8px; text-decoration: underline; text-underline-offset: 2px; }
+    .toast:not(:has(button:not([hidden]))) { padding-right: 16px; }
+    dialog .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
+    .credits { font-size: 13.5px; color: var(--muted); }
+    .credits p { margin: 0 0 8px; }
+    .tmdb-mark { display: inline-flex; align-items: center; gap: 0; font-weight: 800; letter-spacing: .02em; font-size: 15px; vertical-align: middle; margin-bottom: 8px; }
+    .tmdb-mark b { background: linear-gradient(90deg, #90cea1, #3cbec9 50%, #00b3e5); color: #0d253f; padding: 3px 10px; border-radius: 99px; }
+    .key-row { display: flex; gap: 8px; }
+    .key-row .field { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 14px; }
+    .radio { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; font-size: 14.5px; }
+    .radio input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--accent-btn); flex: none; }
+    .preview-list { margin: 8px 0 0; padding-left: 18px; font-size: 13.5px; color: var(--muted); max-height: 160px; overflow: auto; }
+
+    @media (min-width: 700px) {
+      .wrap { padding-top: 24px; padding-bottom: 56px; }
+      .fab { display: none; }
+      .btn.add-top { display: inline-flex; }
+      .hub-link { display: inline-flex; width: auto; padding: 0 14px 0 12px; gap: 8px; font-weight: 600; font-size: 14px; color: var(--text); }
+      .hub-link span { display: inline; }
+      .brand { flex: 0 1 auto; margin-right: auto; }
+      .toolbar { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+      .toolbar .chips { grid-column: 1 / -1; }
+      .toolbar .selects { grid-template-columns: 130px 180px 150px; }
+      .next { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+      .rows { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+      dialog { height: fit-content; max-height: min(900px, calc(100% - 48px)); max-width: 620px; margin: auto; border-radius: 20px; }
+      dialog#search-dlg { height: min(760px, calc(100% - 48px)); }
+      .toast { bottom: 24px; }
+      .tabs { max-width: 360px; }
+    }
+    @media (max-width: 359px) { .brand p { display: none; } .toolbar .selects { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .toolbar .selects select:last-child { grid-column: 1 / -1; } }
+    @media (prefers-reduced-motion: no-preference) {
+      dialog[open] { animation: rise .18s ease-out; }
+      @keyframes rise { from { transform: translateY(14px); opacity: .4; } to { transform: none; opacity: 1; } }
+    }
+  </style>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14.1A8.5 8.5 0 1 1 9.9 3.5a6.6 6.6 0 0 0 10.6 10.6z"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z"/></symbol>
+    <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+  </svg>
+
+  <div class="wrap">
+    <header class="top">
+      <div class="brand">
+        <img src="icons/favicon.svg" alt="" width="36" height="36">
+        <div>
+          <h1>Watchlist</h1>
+          <p>Films, series and what’s next</p>
+        </div>
+      </div>
+      <button type="button" class="btn primary add-top" data-action="search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg>Search</button>
+      <span data-tuna-sync></span>
+      <a class="icon-btn hub-link" href="https://afonsobranco.github.io/" title="All tools" aria-label="All tools"><svg class="i" aria-hidden="true"><use href="#i-grid"/></svg><span>All tools</span></a>
+      <button type="button" class="icon-btn" id="theme-btn" aria-label="Switch to dark mode" title="Switch to dark mode"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg></button>
+      <button type="button" class="icon-btn" data-action="settings" aria-label="Settings and backup" title="Settings and backup"><svg class="i" aria-hidden="true"><use href="#i-gear"/></svg></button>
+    </header>
+
+    <div id="storage-banner" class="banner warn" role="alert" hidden><span id="storage-banner-text"></span></div>
+    <div id="key-banner" class="banner" hidden><span id="key-banner-text"></span><button type="button" class="btn small" data-action="settings">Open Settings</button></div>
+
+    <div id="nokey" class="empty" hidden>
+      <div class="art" aria-hidden="true"><i></i><i></i><i></i></div>
+      <h2>Connect Watchlist to TMDB</h2>
+      <p>Watchlist looks up films and series on The Movie Database (TMDB). It needs your own free TMDB API key: create an account, open <b>Settings → API</b> and copy the <b>API Read Access Token</b> (or the API key).</p>
+      <div class="btn-row">
+        <a class="btn" href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">Get a TMDB key<svg class="i" aria-hidden="true"><use href="#i-ext"/></svg></a>
+        <button type="button" class="btn primary" data-action="settings">Enter your key</button>
+      </div>
+      <p class="fhint" style="margin:14px auto 0">The key stays on this device, and in your Google Drive if you turn on sync.</p>
+    </div>
+
+    <div id="main-ui">
+      <div class="seg full tabs" role="tablist" aria-label="Views">
+        <button type="button" role="tab" id="tab-next" aria-controls="view-next" aria-selected="true" data-tab="next">Up next</button>
+        <button type="button" role="tab" id="tab-library" aria-controls="view-library" aria-selected="false" data-tab="library">Library<span class="n" id="lib-n"></span></button>
+      </div>
+
+      <main>
+        <section id="view-next" role="tabpanel" aria-labelledby="tab-next">
+          <div id="next-empty" class="empty" hidden>
+            <div class="art" aria-hidden="true"><i></i><i></i><i></i></div>
+            <h2 id="next-empty-h">Nothing up next yet</h2>
+            <p id="next-empty-p">Search for a series, mark it as <b>Watching</b>, and its next episode shows up here, along with air dates of the shows you follow.</p>
+            <div class="btn-row"><button type="button" class="btn primary" data-action="search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg>Search films &amp; series</button></div>
+          </div>
+          <div id="next-cont-wrap" hidden>
+            <div class="section-h"><h2>Continue watching</h2><span class="muted" id="next-cont-n"></span></div>
+            <div class="next" id="next-cont"></div>
+          </div>
+          <div id="next-up-wrap" hidden>
+            <div class="section-h"><h2>Coming up</h2><span class="muted">Shows and films you follow</span></div>
+            <div class="cal" id="next-up"></div>
+          </div>
+          <div id="next-caught-wrap" hidden>
+            <div class="section-h"><h2>Caught up</h2><span class="muted" id="next-caught-n"></span></div>
+            <div class="rows" id="next-caught"></div>
+          </div>
+        </section>
+
+        <section id="view-library" role="tabpanel" aria-labelledby="tab-library" hidden>
+          <div id="lib-empty" class="empty" hidden>
+            <div class="art" aria-hidden="true"><i></i><i></i><i></i></div>
+            <h2>Your library is empty</h2>
+            <p>Search for a film or series and add it to <b>Want to watch</b>, <b>Watching</b> or <b>Watched</b>.</p>
+            <div class="btn-row"><button type="button" class="btn primary" data-action="search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg>Search films &amp; series</button></div>
+          </div>
+          <div id="lib" hidden>
+            <div class="toolbar">
+              <div class="search">
+                <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+                <input class="field" id="q" type="search" placeholder="Filter your library…" aria-label="Filter your library" autocomplete="off">
+                <button type="button" class="clear" id="q-clear" aria-label="Clear filter" hidden><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+              </div>
+              <div class="selects">
+                <select class="field" id="f-type" aria-label="Type"><option value="all">All types</option><option value="movie">Films</option><option value="tv">Series</option></select>
+                <select class="field" id="f-provider" aria-label="Streaming service"></select>
+                <select class="field" id="f-sort" aria-label="Sort by"></select>
+              </div>
+              <div class="chips" id="f-status" role="group" aria-label="List"></div>
+            </div>
+            <div class="rows" id="list"></div>
+            <p class="none" id="list-none" hidden>Nothing matches. <button type="button" class="link-btn" id="reset-filters">Show everything</button></p>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <button type="button" class="fab" data-action="search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg>Search</button>
+
+  <!-- Search -->
+  <dialog id="search-dlg" aria-labelledby="search-title">
+    <div class="dlg-head"><h2 id="search-title">Search films &amp; series</h2><button type="button" class="icon-btn" data-close aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div class="dlg-body">
+      <form id="search-form" class="search" role="search">
+        <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+        <input class="field" id="search-q" type="search" enterkeyhint="search" placeholder="Title of a film or series" aria-label="Title of a film or series" autocomplete="off">
+      </form>
+      <div id="search-status" class="msg note" role="status" hidden></div>
+      <div id="results" style="margin-top:12px"></div>
+      <div style="text-align:center;margin-top:12px"><button type="button" class="btn small" id="more-results" hidden>More results</button></div>
+    </div>
+  </dialog>
+
+  <!-- Title -->
+  <dialog id="title-dlg" aria-labelledby="ti-dlg-title">
+    <div class="dlg-head"><h2 id="ti-dlg-title">Title</h2>
+      <button type="button" class="icon-btn" data-close aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div class="dlg-body" id="ti-body"></div>
+  </dialog>
+
+  <!-- Settings -->
+  <dialog id="settings-dlg" aria-labelledby="set-title">
+    <div class="dlg-head"><h2 id="set-title">Settings</h2><button type="button" class="icon-btn" data-close aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div class="dlg-body">
+      <div class="sec" style="margin-top:0">
+        <h3>TMDB key</h3>
+        <label class="label" for="set-key">API Read Access Token or API key</label>
+        <div class="key-row">
+          <input class="field" id="set-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="eyJhbGciOi… or 32 characters">
+          <button type="button" class="btn" id="key-show" aria-pressed="false">Show</button>
+        </div>
+        <p class="fhint" id="key-kind">Free from <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org → Settings → API</a>. Paste either value; Watchlist works out which one it is.</p>
+        <div class="btn-row" style="margin-top:10px">
+          <button type="button" class="btn small primary" id="key-test">Test</button>
+          <button type="button" class="btn small ghost danger" id="key-clear">Remove key</button>
+        </div>
+        <div id="key-msg" role="status"></div>
+      </div>
+      <div class="sec">
+        <h3>My ratings</h3>
+        <div class="seg" id="set-scale" role="group" aria-label="Rating scale"><button type="button" data-scale="5" aria-pressed="true">1–5 stars</button><button type="button" data-scale="10" aria-pressed="false">1–10</button></div>
+      </div>
+      <div class="sec">
+        <h3>Backup</h3>
+        <p class="muted small-t" style="margin:0 0 10px">Your lists stay on this device (and in your Google Drive if you turn on sync). Save a backup file now and then. Backup files leave out your TMDB key.</p>
+        <div class="btn-row">
+          <button type="button" class="btn small" data-action="export">Export backup (.json)</button>
+          <label class="btn small file-btn"><span>Import backup…</span><input type="file" id="import-file" accept="application/json,.json" aria-label="Import a backup file"></label>
+        </div>
+      </div>
+      <div class="sec">
+        <h3>About</h3>
+        <div class="credits">
+          <div class="tmdb-mark" aria-label="TMDB"><b>TMDB</b></div>
+          <p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+          <p>Film and series details, posters and air dates come from <a href="https://www.themoviedb.org/" target="_blank" rel="noopener">The Movie Database (TMDB)</a>, in Portuguese (Portugal) where available and English otherwise. Where to watch in Portugal is provided to TMDB by <a href="https://www.justwatch.com/pt" target="_blank" rel="noopener">JustWatch</a>.</p>
+          <p>Your lists, ratings, notes and watched episodes are stored on this device, so they open offline. Posters and TMDB answers you've seen are cached too.</p>
+          <p id="persist-note"></p>
+        </div>
+      </div>
+      <div class="sec">
+        <h3>Danger zone</h3>
+        <button type="button" class="btn small danger" data-action="wipe"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg>Delete all titles</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="import-dlg" class="small" aria-labelledby="imp-title">
+    <div class="dlg-head"><h2 id="imp-title">Import backup</h2><button type="button" class="icon-btn" data-close aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div class="dlg-body">
+      <p id="imp-sum" style="margin:0 0 6px"></p>
+      <ul class="preview-list" id="imp-list"></ul>
+      <div style="margin-top:10px">
+        <label class="radio"><input type="radio" name="imp-mode" value="merge" checked><span><b>Merge</b><br><span class="muted small-t">Add new titles and update matching ones (the newer copy wins; watched episodes from both are kept).</span></span></label>
+        <label class="radio"><input type="radio" name="imp-mode" value="replace"><span><b>Replace everything</b><br><span class="muted small-t">This device's lists are swapped for the file's. You can undo right after.</span></span></label>
+      </div>
+    </div>
+    <div class="dlg-foot"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" id="import-go">Import</button></div>
+  </dialog>
+
+  <dialog id="confirm-dlg" class="small" aria-labelledby="confirm-title">
+    <div class="dlg-head"><h2 id="confirm-title">Are you sure?</h2></div>
+    <div class="dlg-body"><p id="confirm-text" style="margin:0"></p></div>
+    <div class="dlg-foot"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" id="confirm-go">Delete</button></div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden><span id="toast-text"></span><button type="button" id="toast-btn" hidden>Undo</button></div>
+
+  <script src="/sync/v1/tuna-sync.js" data-app="watchlist" defer></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
